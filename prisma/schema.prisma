@@ -1,0 +1,138 @@
+// JobPilot AI — schemat bazy danych (SQLite, Prisma 7)
+// Modele User/Session/Account/Verification/RateLimit są wymagane przez Better Auth.
+// Dane aplikacji (CV, oferty, analizy) należą do użytkownika i są usuwane kaskadowo razem z kontem.
+// Rekordy sprzed wprowadzenia kont mają userId = NULL: nie są widoczne dla żadnego konta,
+// dopóki administrator nie przypisze ich jawnie skryptem `npm run legacy:assign`.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id            String       @id
+  name          String
+  email         String       @unique
+  emailVerified Boolean      @default(false)
+  image         String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  cvDocuments   CvDocument[]
+  jobOffers     JobOffer[]
+  analyses      Analysis[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+/// Konto logowania; dla e-mail+hasło `password` zawiera wyłącznie hash Argon2id.
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+/// Liczniki limitów zapytań Better Auth (logowanie, rejestracja, operacje wrażliwe).
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+
+  @@map("rateLimit")
+}
+
+/// Tekst CV wyodrębniony z pliku lub wklejony ręcznie. Oryginalny plik nie jest przechowywany.
+model CvDocument {
+  id        String     @id @default(cuid())
+  userId    String?
+  user      User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fileName  String?
+  text      String
+  createdAt DateTime   @default(now())
+  analyses  Analysis[]
+
+  @@index([userId])
+}
+
+/// Oferta pracy podana przez użytkownika.
+model JobOffer {
+  id          String     @id @default(cuid())
+  userId      String?
+  user        User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  company     String?
+  description String
+  createdAt   DateTime   @default(now())
+  analyses    Analysis[]
+
+  @@index([userId])
+}
+
+/// Wynik analizy dopasowania CV do oferty.
+model Analysis {
+  id         String     @id @default(cuid())
+  userId     String?
+  user       User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cvId       String
+  cv         CvDocument @relation(fields: [cvId], references: [id], onDelete: Cascade)
+  jobOfferId String
+  jobOffer   JobOffer   @relation(fields: [jobOfferId], references: [id], onDelete: Cascade)
+  /// "ai" — wynik wygenerowany przez model, "demo" — przykładowa analiza trybu demo
+  mode       String
+  model      String?
+  matchScore Int
+  summary    String
+  /// Pełny wynik analizy (JSON zgodny ze schematem Zod `analysisResultSchema`)
+  result     String
+  createdAt  DateTime   @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}

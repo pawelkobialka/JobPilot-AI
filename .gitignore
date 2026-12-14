@@ -39,3 +39,29 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+/src/generated/prisma
+!.env.example
+
+# SQLite database (local data)
+/prisma/*.db
+/prisma/*.db-journal
+/prisma/*.db-wal
+/prisma/*.db-shm
+
+# Lokalne dane, kopie zapasowe i dokumenty — nigdy nie publikuj baz ani plików CV
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.bak
+/backup*/
+/uploads/
+*.pdf
+*.doc
+*.docx
+
+# Pliki narzędzi AI/edytorów generowane lokalnie
+/.agents/
+/.windsurf/
+skills-lock.json
